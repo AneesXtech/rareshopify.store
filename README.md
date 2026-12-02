@@ -1,0 +1,1 @@
+﻿# rareshopify.store
