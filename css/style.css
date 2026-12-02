@@ -1893,6 +1893,7 @@ h2 {
     min-height: clamp(500px, calc(100svh - var(--announcement-bar-height, 38px) - var(--header-height, 76px)), 780px);
     background: var(--black);
     color: var(--white);
+    overflow: hidden;
     isolation: isolate
 }
 
@@ -1904,11 +1905,26 @@ h2 {
     height: 100%;
     object-fit: cover;
     object-position: center 20%;
+    pointer-events: none;
     z-index: -2
 }
 
 .hero-video--desktop {
     display: none
+}
+
+.hero-video--mobile {
+    display: block;
+    object-position: center center
+}
+
+.hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(0, 0, 0, .78) 0%, rgba(0, 0, 0, .42) 44%, rgba(0, 0, 0, .08) 78%, transparent 100%);
+    pointer-events: none;
+    z-index: -1
 }
 
 @media screen and (min-width:750px) {
@@ -1919,14 +1935,10 @@ h2 {
     .hero-video--mobile {
         display: none
     }
-}
 
-.hero::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, rgba(0, 0, 0, .76) 0%, rgba(0, 0, 0, .42) 48%, rgba(0, 0, 0, .14) 100%), linear-gradient(to right, rgba(0, 0, 0, .48) 0%, rgba(0, 0, 0, .2) 52%, transparent 82%);
-    z-index: -1
+    .hero::after {
+        background: linear-gradient(to top, rgba(0, 0, 0, .76) 0%, rgba(0, 0, 0, .42) 48%, rgba(0, 0, 0, .14) 100%), linear-gradient(to right, rgba(0, 0, 0, .48) 0%, rgba(0, 0, 0, .2) 52%, transparent 82%)
+    }
 }
 
 .hero-copy {
