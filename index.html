@@ -486,10 +486,14 @@
 
     <!-- 2. HERO -->
     <section class="hero" aria-labelledby="hero-h">
-      <video class="hero-video hero-video--desktop" data-src="assets/videos/hero-desktop.mp4" autoplay muted loop
-        playsinline preload="metadata" poster="assets/images/hero.svg" aria-hidden="true"></video>
-      <video class="hero-video hero-video--mobile" data-src="assets/videos/hero-mobile.mp4" autoplay muted loop
-        playsinline preload="metadata" poster="assets/images/hero.svg" aria-hidden="true"></video>
+      <video class="hero-video hero-video--desktop" src="assets/videos/hero-desktop.mp4" autoplay muted loop
+        playsinline webkit-playsinline preload="auto" aria-hidden="true">
+        <source src="assets/videos/hero-desktop.mp4" type="video/mp4">
+      </video>
+      <video class="hero-video hero-video--mobile" src="assets/videos/hero-mobile.mp4" autoplay muted loop
+        playsinline webkit-playsinline preload="auto" aria-hidden="true">
+        <source src="assets/videos/hero-mobile.mp4" type="video/mp4">
+      </video>
       <div class="hero-copy">
         <p class="hero-kicker">The Christmas Edit</p>
         <h1 id="hero-h">Give something made only once.</h1>

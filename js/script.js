@@ -816,28 +816,52 @@
     });
   }
 
-  // Responsive hero campaign video (loads only desktop or mobile video per viewport)
+  // Responsive hero campaign video (loads active desktop or mobile video and retries autoplay)
   const desktopVideo = $('.hero-video--desktop'), mobileVideo = $('.hero-video--mobile');
   const heroMediaQuery = window.matchMedia('(min-width: 750px)');
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const tryPlayHeroVideo = video => {
+    if (!video) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video.loop = true;
+    if (video.paused) {
+      const p = video.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  };
   const syncHeroVideo = () => {
     if (!desktopVideo || !mobileVideo) return;
     const isDesktop = heroMediaQuery.matches;
     const active = isDesktop ? desktopVideo : mobileVideo;
     const inactive = isDesktop ? mobileVideo : desktopVideo;
     inactive.pause();
-    if (!active.getAttribute('src') && active.dataset.src) {
+    if (!active.currentSrc && !active.getAttribute('src') && active.dataset.src) {
       active.setAttribute('src', active.dataset.src);
+      active.load();
     }
-    if (reducedMotionQuery.matches) {
-      active.pause();
-    } else {
-      active.play().catch(() => {});
-    }
+    tryPlayHeroVideo(active);
   };
+  [desktopVideo, mobileVideo].forEach(video => {
+    if (!video) return;
+    ['loadeddata', 'canplay'].forEach(evt => {
+      video.addEventListener(evt, () => {
+        const isDesktop = heroMediaQuery.matches;
+        if ((isDesktop && video === desktopVideo) || (!isDesktop && video === mobileVideo)) {
+          tryPlayHeroVideo(video);
+        }
+      });
+    });
+  });
+  const resumeHeroOnInteraction = () => {
+    const active = heroMediaQuery.matches ? desktopVideo : mobileVideo;
+    tryPlayHeroVideo(active);
+  };
+  window.addEventListener('touchstart', resumeHeroOnInteraction, { once: true, passive: true });
+  window.addEventListener('pointerdown', resumeHeroOnInteraction, { once: true, passive: true });
   syncHeroVideo();
   if (heroMediaQuery.addEventListener) heroMediaQuery.addEventListener('change', syncHeroVideo);
-  if (reducedMotionQuery.addEventListener) reducedMotionQuery.addEventListener('change', syncHeroVideo);
 
   // Customer Reviews slider
   const tpTrack = $('#tp-track');
