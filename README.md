@@ -1,4 +1,4 @@
-﻿# Rare Rares Storefront Prototype (`rareshopify.store`)
+# Rare Rares Storefront Prototype (`rareshopify.store`)
 
 A responsive, accessible storefront prototype for **Rare Rares** — handmade earrings, kiss-clasp crossbody bags, leather cuffs, and coin rings crafted in Australia.
 

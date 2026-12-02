@@ -211,8 +211,12 @@
       localeBtn.setAttribute('aria-expanded', 'false');
     }
   });
-  $('.account-btn').addEventListener('click', () => say('Account sign-in (demo only)'));
-  $('.wishlist-btn').addEventListener('click', () => say('Saved items wishlist (demo only)'));
+  const getWish = () => { try { return new Set(JSON.parse(sessionStorage.getItem('rr_wish') || '[]')); } catch { return new Set(); } };
+  const wishlist = getWish();
+  const saveWish = () => { try { sessionStorage.setItem('rr_wish', JSON.stringify([...wishlist])); } catch {} };
+
+  document.querySelectorAll('.account-btn, [data-open-account]').forEach(b => b.addEventListener('click', () => say('Account sign-in (demo only)')));
+  document.querySelectorAll('.wishlist-btn, [data-open-wishlist]').forEach(b => b.addEventListener('click', () => say(wishlist.size ? `Saved items in wishlist (${wishlist.size})` : 'Your wishlist is empty')));
 
   // Mobile Multi-Level Drawer
   const drawer = $('#drawer'), menuBtn = $('.menu-btn'), drawerViews = $('.drawer-views'),
@@ -244,13 +248,37 @@
     subView.scrollTop = 0;
   };
 
-  const setDrawer = o => {
+  let lockedScrollY = 0;
+  let isScrollLocked = false;
+  const syncScrollLock = () => {
+    const cartOpen = cartDrawer && cartDrawer.classList.contains('is-open');
+    const shouldLock = drawer.classList.contains('open') || searchOverlay.classList.contains('is-open') || cartOpen;
+    if (shouldLock && !isScrollLocked) {
+      const sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+      lockedScrollY = window.scrollY || window.pageYOffset || 0;
+      isScrollLocked = true;
+      document.documentElement.classList.add('is-scroll-locked');
+      document.body.style.top = `-${lockedScrollY}px`;
+      if (sbw) document.body.style.paddingRight = `${sbw}px`;
+    } else if (!shouldLock && isScrollLocked) {
+      isScrollLocked = false;
+      document.documentElement.style.scrollBehavior = 'auto';
+      document.documentElement.classList.remove('is-scroll-locked');
+      document.body.style.top = '';
+      document.body.style.paddingRight = '';
+      window.scrollTo(0, lockedScrollY);
+      document.documentElement.style.scrollBehavior = '';
+    }
+  };
+
+  const setDrawer = (o, restoreFocus = true) => {
     if (o) closeMegaMenu();
     drawer.classList.toggle('open', o);
     drawer.setAttribute('aria-hidden', String(!o));
     menuBtn.setAttribute('aria-expanded', String(o));
-    document.body.style.overflow = o ? 'hidden' : '';
-    if (o) { showMainView(); $('.close-btn').focus(); } else menuBtn.focus();
+    syncScrollLock();
+    if (o) { showMainView(); $('.close-btn').focus(); }
+    else if (restoreFocus) menuBtn.focus();
   };
 
   menuBtn.addEventListener('click', () => setDrawer(true));
@@ -270,14 +298,273 @@
     { h: 'handcrafted-australian-copper-coin-ring', n: 'Handcrafted Australian Copper Coin Ring', m: 'Handcrafted Coin Ring', p: '$34.00', i1: 'https://cdn.shopify.com/s/files/1/0718/5566/9317/files/close-up-of-the-coin-ring-worn-on-a-hand.png?v=1791275904&width=600', i2: 'https://cdn.shopify.com/s/files/1/0718/5566/9317/files/coin-ring-on-a-walnut-wooden-display-box.png?v=1791275966&width=600' }
   ];
 
-  const handleQuickAdd = b => {
-    count++;
+  const cartDrawer = $('#cart-drawer'), cartItemsEl = $('#cart-items'), cartEmptyEl = $('#cart-empty'),
+    cartShipEl = $('#cart-ship'), cartShipText = $('#cart-ship-text'), cartShipFill = $('#cart-ship-fill'),
+    cartShipBar = $('#cart-ship-bar'), cartLiveEl = $('#cart-live'),
+    cartSavingsEl = $('#cart-savings'), cartSavingsText = $('#cart-savings-text'),
+    cartRecEl = $('#cart-rec'), cartRecGrid = $('#cart-rec-grid'),
+    cartAddonsEl = $('#cart-addons'), cartNoteInput = $('#cart-order-note'),
+    cartFootEl = $('#cart-foot'), cartCountEl = $('#cart-drawer-count'), cartSubtotalEl = $('#cart-subtotal'),
+    cartDiscountRow = $('#cart-discount-row'), cartDiscountLabel = $('#cart-discount-label'),
+    cartDiscountVal = $('#cart-discount-val'), cartTotalEl = $('#cart-total'), cartCheckoutBtn = $('#cart-checkout-btn'),
+    cartBtn = $('.cart-btn');
+  const announceCart = msg => { if (cartLiveEl) cartLiveEl.textContent = msg; };
+
+  const FREE_SHIPPING_OFFER = { active: true, shippingThreshold: 50 };
+  const parsePrice = p => parseFloat(String(p || '0').replace(/[^0-9.]/g, '')) || 0;
+  const formatMoney = n => `$${Math.max(0, n).toFixed(2)}`;
+  const saveBag = () => {
+    try {
+      sessionStorage.setItem('rr_bag', JSON.stringify(cartItems));
+      sessionStorage.setItem('rr_bag_note', cartNoteInput?.value || '');
+    } catch {}
+  };
+  const loadBag = () => { try { return JSON.parse(sessionStorage.getItem('rr_bag') || '[]') || []; } catch { return []; } };
+  let cartItems = loadBag();
+  try {
+    if (cartNoteInput) cartNoteInput.value = sessionStorage.getItem('rr_bag_note') || '';
+  } catch {}
+  let lastCartOpener = null;
+
+  const setCartOpen = (open, opener = null, restoreFocus = false) => {
+    if (!cartDrawer) return;
+    if (open) {
+      closeMegaMenu();
+      if (drawer.classList.contains('open')) setDrawer(false, false);
+      if (searchOverlay.classList.contains('is-open')) setSearchOpen(false, null, false);
+      lastCartOpener = opener || document.activeElement;
+      renderCartDrawer();
+    }
+    cartDrawer.classList.toggle('is-open', open);
+    cartDrawer.setAttribute('aria-hidden', String(!open));
+    if (cartBtn) cartBtn.setAttribute('aria-expanded', String(open));
+    syncScrollLock();
+    if (open) {
+      setTimeout(() => $('.cart-drawer__close')?.focus(), 40);
+    } else if (restoreFocus && lastCartOpener) {
+      lastCartOpener.focus();
+    }
+  };
+
+  const syncHeaderBagBadge = () => {
+    count = cartItems.reduce((sum, item) => sum + item.qty, 0);
     $('.cart-count').textContent = count;
-    $('.cart-btn').setAttribute('aria-label', `Bag, ${count} items`);
+    if (cartBtn) cartBtn.setAttribute('aria-label', `Cart, ${count} ${count === 1 ? 'item' : 'items'}`);
+  };
+
+  const calcBagTotals = () => {
+    const itemsSubtotal = cartItems.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+    // Announcement bar promo: Buy 2 earrings, get 1 free
+    const earringPrices = [];
+    cartItems.forEach(item => {
+      if (/\bearring/i.test(`${item.n} ${item.v}`)) {
+        for (let i = 0; i < item.qty; i++) earringPrices.push(item.unitPrice);
+      }
+    });
+    earringPrices.sort((a, b) => a - b);
+    const freeEarrings = Math.floor(earringPrices.length / 3);
+    const discount = earringPrices.slice(0, freeEarrings).reduce((s, x) => s + x, 0);
+    return { itemsSubtotal, subtotal: itemsSubtotal, discount, finalTotal: Math.max(0, itemsSubtotal - discount) };
+  };
+
+  const getCartRecommendations = () => {
+    const inBag = new Set(cartItems.map(i => i.h || i.n));
+    const hasEarrings = cartItems.some(i => /\bearring/i.test(i.n));
+    const hasBag = cartItems.some(i => /\bbag|pouch/i.test(i.n));
+    const pool = allProducts.filter(p => !inBag.has(p.h || p.n));
+    const picks = [];
+    if (hasEarrings && !hasBag) {
+      const bagPick = pool.find(p => /\bbag/i.test(p.n));
+      if (bagPick) picks.push(bagPick);
+    }
+    if (hasBag && !hasEarrings) {
+      const earPick = pool.find(p => /\bearring/i.test(p.n));
+      if (earPick) picks.push(earPick);
+    }
+    const ringPick = pool.find(p => /\bring\b/i.test(p.n) && !picks.includes(p));
+    if (ringPick) picks.push(ringPick);
+    for (const p of pool) {
+      if (picks.length >= 4) break;
+      if (!picks.includes(p)) picks.push(p);
+    }
+    return picks.slice(0, 4);
+  };
+
+  const syncByoArrows = () => {
+    const prev = $('[data-rec-dir="-1"]'), next = $('[data-rec-dir="1"]');
+    if (!prev || !next || !cartRecGrid) return;
+    prev.disabled = cartRecGrid.scrollLeft <= 2;
+    next.disabled = cartRecGrid.scrollLeft + cartRecGrid.clientWidth >= cartRecGrid.scrollWidth - 2;
+  };
+
+  const renderCartDrawer = () => {
+    syncHeaderBagBadge();
+    if (!cartDrawer) return;
+    const totalQty = count;
+    cartCountEl.textContent = `${totalQty} ${totalQty === 1 ? 'item' : 'items'}`;
+    const hasItems = cartItems.length > 0;
+    cartEmptyEl.hidden = hasItems;
+    cartItemsEl.hidden = !hasItems;
+    cartAddonsEl.hidden = !hasItems;
+    cartFootEl.hidden = !hasItems;
+
+    const { itemsSubtotal, discount, finalTotal } = calcBagTotals();
+    if (FREE_SHIPPING_OFFER.active && hasItems) {
+      cartShipEl.hidden = false;
+      const shipT = FREE_SHIPPING_OFFER.shippingThreshold;
+      const away = Math.max(0, shipT - finalTotal);
+      const pct = Math.min(100, Math.round((finalTotal / shipT) * 100));
+      cartShipText.innerHTML = away > 0
+        ? `You're <strong>${formatMoney(away)}</strong> away from free shipping!`
+        : `You've unlocked <strong>FREE shipping!</strong>`;
+      cartShipFill.style.width = `${pct}%`;
+      cartShipBar.setAttribute('aria-valuenow', String(pct));
+    } else {
+      cartShipEl.hidden = true;
+    }
+
+    if (hasItems) {
+      cartItemsEl.innerHTML = cartItems.map((item, idx) => `
+        <li class="cart-item" data-idx="${idx}">
+          <a class="cart-item__img" href="${item.h ? `/products/${item.h}` : '#best-sellers'}" data-close-cart>
+            <img src="${item.img}" alt="${item.n}" width="72" height="90">
+          </a>
+          <div class="cart-item__info">
+            <div class="cart-item__top">
+              <a class="cart-item__title" href="${item.h ? `/products/${item.h}` : '#best-sellers'}" data-close-cart>${item.n}</a>
+              <button class="cart-item__remove" type="button" data-cart-remove="${idx}" aria-label="Remove ${item.n}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6h12z"/></svg>
+              </button>
+            </div>
+            <p class="cart-item__variant">${item.v}</p>
+            <div class="cart-item__bottom">
+              <div class="cart-qty" role="group" aria-label="Quantity for ${item.n}">
+                <button type="button" data-cart-qty="${idx}" data-delta="-1" aria-label="Decrease quantity of ${item.n}">&minus;</button>
+                <span>${item.qty}</span>
+                <button type="button" data-cart-qty="${idx}" data-delta="1" aria-label="Increase quantity of ${item.n}">+</button>
+              </div>
+              <span class="cart-item__price">${formatMoney(item.unitPrice * item.qty)}</span>
+            </div>
+          </div>
+        </li>`).join('');
+
+      if (discount > 0) {
+        cartSavingsEl.hidden = false;
+        cartSavingsText.textContent = `You're saving ${formatMoney(discount)} with Buy 2 Get 1 Free Earrings`;
+      } else {
+        cartSavingsEl.hidden = true;
+      }
+
+      const recs = getCartRecommendations();
+      if (recs.length) {
+        cartRecEl.hidden = false;
+        cartRecGrid.innerHTML = recs.map(p => `
+          <div class="cart-byo__card">
+            <a class="cart-byo__img" href="${p.h ? `/products/${p.h}` : '#best-sellers'}" data-close-cart>
+              <img src="${p.i1}" alt="${p.n}" loading="lazy" width="160" height="200">
+            </a>
+            <div class="cart-byo__info">
+              <a class="cart-byo__title" href="${p.h ? `/products/${p.h}` : '#best-sellers'}" data-close-cart>${p.n}</a>
+              <p class="cart-byo__price">${p.p}</p>
+              <span class="cart-byo__meta">${p.m || 'Handmade One-of-a-Kind'}</span>
+              <button type="button" class="cart-byo__btn" data-rec-add="${p.h}" aria-label="Add ${p.n} to cart">Add to Cart</button>
+            </div>
+          </div>`).join('');
+        cartRecGrid.scrollLeft = 0;
+        setTimeout(syncByoArrows, 20);
+      } else {
+        cartRecEl.hidden = true;
+      }
+
+      cartSubtotalEl.textContent = formatMoney(itemsSubtotal);
+      if (discount > 0) {
+        cartDiscountRow.hidden = false;
+        cartDiscountLabel.textContent = 'Buy 2 Get 1 Free (Earrings)';
+        cartDiscountVal.textContent = `-${formatMoney(discount)}`;
+      } else {
+        cartDiscountRow.hidden = true;
+      }
+      cartTotalEl.textContent = formatMoney(finalTotal);
+    } else {
+      cartItemsEl.innerHTML = '';
+      cartSavingsEl.hidden = true;
+      cartRecEl.hidden = true;
+    }
+  };
+
+  const addProductToCart = (product, openDrawerAfter = true, opener = null) => {
+    if (!product) return;
+    const key = product.h || product.n;
+    const existing = cartItems.find(i => (i.h || i.n) === key);
+    if (existing) {
+      existing.qty += 1;
+    } else {
+      cartItems.push({
+        h: product.h || '',
+        n: product.n,
+        v: product.m || 'Handmade One-of-a-Kind',
+        unitPrice: parsePrice(product.p),
+        img: product.i1 || `assets/placeholders/p${product.i}a.svg`,
+        qty: 1,
+        variantId: null
+      });
+    }
+    saveBag();
+    renderCartDrawer();
+    if (openDrawerAfter) setCartOpen(true, opener);
+  };
+
+  const resolveProductFromBtn = b => {
+    const handle = b.dataset.handle;
+    if (handle) {
+      const found = allProducts.find(p => p.h === handle);
+      if (found) return found;
+    }
+    const card = b.closest('.card');
+    if (!card) return null;
+    return {
+      h: handle || '',
+      n: card.querySelector('h3')?.textContent?.trim() || 'Rare Rares Piece',
+      m: 'Handmade One-of-a-Kind',
+      p: card.querySelector('.price .sale')?.textContent || card.querySelector('.price')?.textContent || '$0.00',
+      i1: card.querySelector('img')?.getAttribute('src') || ''
+    };
+  };
+
+  const handleQuickAdd = b => {
+    const product = resolveProductFromBtn(b);
     b.textContent = 'Added \u2713';
     b.classList.add('done');
-    setTimeout(() => { b.textContent = 'Quick Add'; b.classList.remove('done'); }, 1500);
-    say('Added to bag');
+    setTimeout(() => { b.textContent = 'Add to Cart'; b.classList.remove('done'); }, 1500);
+    addProductToCart(product, true, b);
+    announceCart(`${product?.n || 'Item'} added to cart`);
+  };
+
+  const renderCardInner = (p, linkAttr = '') => {
+    const href = p.h ? `/products/${p.h}` : '#best-sellers';
+    const img1 = p.i1 || `assets/placeholders/p${p.i}a.svg`;
+    const img2 = p.i2 || `assets/placeholders/p${p.i}b.svg`;
+    const wishKey = p.h || p.n;
+    const saved = wishlist.has(wishKey);
+    return `
+      <div class="imgs">
+        ${p.b ? `<span class="card-badge">${p.b}</span>` : ''}
+        <button class="card-wish${saved ? ' is-saved' : ''}" type="button" data-wish="${wishKey}" aria-label="${saved ? 'Remove' : 'Save'} ${p.n} to wishlist" aria-pressed="${saved}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4l-1.35-1.23C5.8 14.78 2.6 11.88 2.6 8.35 2.6 5.45 4.86 3.2 7.75 3.2c1.63 0 3.2.76 4.25 1.96C13.05 3.96 14.62 3.2 16.25 3.2c2.89 0 5.15 2.25 5.15 5.15 0 3.53-3.2 6.43-8.05 10.83L12 20.4z"/></svg>
+        </button>
+        <a href="${href}" ${linkAttr} aria-label="${p.n}">
+          <img src="${img1}" alt="${p.n}" loading="lazy" width="400" height="500">
+          <img src="${img2}" alt="" loading="lazy" width="400" height="500">
+        </a>
+      </div>
+      <div class="card-body">
+        <div class="card-reviews" aria-label="5 out of 5 stars">
+          <span class="card-stars" aria-hidden="true">\u2605\u2605\u2605\u2605\u2605</span>
+        </div>
+        <h3><a href="${href}" ${linkAttr}>${p.n}</a></h3>
+        <p class="price">${p.c ? `<span class="sale">${p.p}</span><s>${p.c}</s>` : p.p}</p>
+        <button class="qa" type="button" data-handle="${p.h || ''}" aria-label="Add ${p.n} to cart">Add to Cart</button>
+      </div>`;
   };
 
   let allProducts = [];
@@ -300,38 +587,20 @@
       searchGrid.innerHTML = `<p class="search-empty">No pieces matched "${query.trim()}". Try Earrings, Bags, Rings, Bracelets, or Christmas.</p>`;
       return;
     }
-    searchGrid.innerHTML = matches.map(p => {
-      const href = p.h ? `/products/${p.h}` : '#best-sellers';
-      const img1 = p.i1 || `assets/placeholders/p${p.i}a.svg`;
-      const img2 = p.i2 || `assets/placeholders/p${p.i}b.svg`;
-      return `
-      <article class="card search-card">
-        <div class="imgs">
-          ${p.b ? `<span class="card-badge">${p.b}</span>` : ''}
-          <a href="${href}" data-close-search aria-label="${p.n}">
-            <img src="${img1}" alt="${p.n}" loading="lazy" width="400" height="500">
-            <img src="${img2}" alt="" loading="lazy" width="400" height="500">
-          </a>
-        </div>
-        <div class="card-body">
-          <div class="card-reviews" aria-label="5 out of 5 stars">
-            <span class="card-stars" aria-hidden="true">\u2605\u2605\u2605\u2605\u2605</span>
-          </div>
-          <h3><a href="${href}" data-close-search>${p.n}</a></h3>
-          <p class="price">${p.c ? `<span class="sale">${p.p}</span><s>${p.c}</s>` : p.p}</p>
-          <button class="qa" type="button" aria-label="Quick add ${p.n}">Quick Add</button>
-        </div>
-      </article>`;
-    }).join('');
+    searchGrid.innerHTML = matches.map(p => `<article class="card search-card">${renderCardInner(p, 'data-close-search')}</article>`).join('');
   };
 
   let lastSearchOpener = null;
   const setSearchOpen = (open, opener = null, restoreFocus = false) => {
-    if (open) { closeMegaMenu(); lastSearchOpener = opener || document.activeElement; }
+    if (open) {
+      closeMegaMenu();
+      if (drawer.classList.contains('open')) setDrawer(false, false);
+      lastSearchOpener = opener || document.activeElement;
+    }
     searchOverlay.classList.toggle('is-open', open);
     searchOverlay.setAttribute('aria-hidden', String(!open));
     document.querySelectorAll('[data-open-search]').forEach(b => b.setAttribute('aria-expanded', String(open)));
-    document.body.style.overflow = open ? 'hidden' : '';
+    syncScrollLock();
     if (open) {
       renderSearchCards(searchInput.value);
       setTimeout(() => searchInput.focus(), 40);
@@ -376,8 +645,17 @@
   }));
 
   document.addEventListener('keydown', e => {
+    if (e.key === 'Tab' && cartDrawer && cartDrawer.classList.contains('is-open')) {
+      const focusable = [...cartDrawer.querySelectorAll('a[href]:not([hidden]), button:not([disabled]):not([hidden]), textarea:not([hidden]), input:not([hidden]), summary')].filter(el => el.offsetParent !== null);
+      if (!focusable.length) return;
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      return;
+    }
     if (e.key !== 'Escape') return;
-    if (searchOverlay.classList.contains('is-open')) setSearchOpen(false, null, true);
+    if (cartDrawer && cartDrawer.classList.contains('is-open')) setCartOpen(false, null, true);
+    else if (searchOverlay.classList.contains('is-open')) setSearchOpen(false, null, true);
     else if (drawer.classList.contains('open')) setDrawer(false);
     else if (activeKey) closeMegaMenu();
   });
@@ -386,27 +664,26 @@
   const buildProductCard = p => {
     const el = document.createElement('article');
     el.className = 'card';
-    const img1 = p.i1 || `assets/placeholders/p${p.i}a.svg`;
-    const img2 = p.i2 || `assets/placeholders/p${p.i}b.svg`;
-    const href = p.h ? `/products/${p.h}` : '#best-sellers';
-    el.innerHTML = `
-      <div class="imgs">
-        ${p.b ? `<span class="card-badge">${p.b}</span>` : ''}
-        <a href="${href}" aria-label="${p.n}">
-          <img src="${img1}" alt="${p.n}" loading="lazy" width="400" height="500">
-          <img src="${img2}" alt="" loading="lazy" width="400" height="500">
-        </a>
-      </div>
-      <div class="card-body">
-        <div class="card-reviews" aria-label="5 out of 5 stars">
-          <span class="card-stars" aria-hidden="true">★★★★★</span>
-        </div>
-        <h3><a href="${href}">${p.n}</a></h3>
-        <p class="price">${p.c ? `<span class="sale">${p.p}</span><s>${p.c}</s>` : p.p}</p>
-        <button class="qa" type="button" aria-label="Quick add ${p.n}">Quick Add</button>
-      </div>`;
+    el.innerHTML = renderCardInner(p);
     return el;
   };
+
+  document.addEventListener('click', e => {
+    const wBtn = e.target.closest('.card-wish');
+    if (!wBtn) return;
+    const key = wBtn.dataset.wish;
+    if (!key) return;
+    const saved = !wishlist.has(key);
+    if (saved) wishlist.add(key); else wishlist.delete(key);
+    saveWish();
+    document.querySelectorAll('.card-wish').forEach(btn => {
+      if (btn.dataset.wish === key) {
+        btn.classList.toggle('is-saved', saved);
+        btn.setAttribute('aria-pressed', String(saved));
+      }
+    });
+    say(saved ? 'Saved to wishlist' : 'Removed from wishlist');
+  });
 
   const initProductCarousel = section => {
     const track = section.querySelector('.bs-track');
@@ -447,7 +724,97 @@
   const collected = [];
   document.querySelectorAll('.bs-sec').forEach(sec => collected.push(...initProductCarousel(sec)));
   allProducts = [...collected, ...EXTRA_SEARCH_PRODUCTS];
-  $('.cart-btn').addEventListener('click', () => say(count ? `${count} item(s) in bag` : 'Your bag is empty'));
+  renderCartDrawer();
+
+  if (cartBtn) cartBtn.addEventListener('click', () => setCartOpen(true, cartBtn));
+  if (cartDrawer) {
+    cartDrawer.addEventListener('click', e => {
+      if (e.target.closest('[data-close-cart]')) { setCartOpen(false, null, true); return; }
+      const qtyBtn = e.target.closest('[data-cart-qty]');
+      if (qtyBtn) {
+        const idx = Number(qtyBtn.dataset.cartQty), delta = Number(qtyBtn.dataset.delta);
+        const item = cartItems[idx];
+        if (!item) return;
+        item.qty += delta;
+        const name = item.n;
+        if (item.qty <= 0) {
+          cartItems.splice(idx, 1);
+          announceCart(`${name} removed from cart`);
+        } else {
+          announceCart(`${name} quantity updated to ${item.qty}`);
+        }
+        saveBag();
+        renderCartDrawer();
+        return;
+      }
+      const remBtn = e.target.closest('[data-cart-remove]');
+      if (remBtn) {
+        const idx = Number(remBtn.dataset.cartRemove);
+        const removed = cartItems.splice(idx, 1)[0];
+        saveBag();
+        renderCartDrawer();
+        announceCart(`${removed?.n || 'Item'} removed from cart`);
+        return;
+      }
+      const recBtn = e.target.closest('[data-rec-add]');
+      if (recBtn) {
+        const prod = allProducts.find(p => p.h === recBtn.dataset.recAdd);
+        if (prod) {
+          addProductToCart(prod, false);
+          announceCart(`${prod.n} added to cart`);
+          say('Added to cart');
+        }
+        return;
+      }
+      const arrowBtn = e.target.closest('[data-rec-dir]');
+      if (arrowBtn && cartRecGrid) {
+        const card = cartRecGrid.querySelector('.cart-byo__card');
+        const step = card ? card.offsetWidth + 12 : cartRecGrid.clientWidth;
+        cartRecGrid.scrollBy({ left: Number(arrowBtn.dataset.recDir) * step, behavior: 'smooth' });
+      }
+    });
+    if (cartRecGrid) cartRecGrid.addEventListener('scroll', syncByoArrows, { passive: true });
+    if (cartNoteInput) cartNoteInput.addEventListener('input', saveBag);
+  }
+
+  if (cartCheckoutBtn) {
+    cartCheckoutBtn.addEventListener('click', async () => {
+      if (!cartItems.length) return;
+      const origHtml = cartCheckoutBtn.innerHTML;
+      cartCheckoutBtn.disabled = true;
+      cartCheckoutBtn.textContent = 'Opening Checkout...';
+      const noteText = cartNoteInput?.value.trim() || '';
+      const noteQs = noteText ? `?note=${encodeURIComponent(noteText)}` : '';
+      try {
+        const pairs = await Promise.all(cartItems.map(async item => {
+          if (!item.h) return null;
+          if (!item.variantId) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 2500);
+            try {
+              const res = await fetch(`https://rarerares.com/products/${item.h}.json`, { signal: ctrl.signal });
+              if (res.ok) {
+                const data = await res.json();
+                item.variantId = data?.product?.variants?.[0]?.id || null;
+              }
+            } finally {
+              clearTimeout(timer);
+            }
+          }
+          return item.variantId ? `${item.variantId}:${item.qty}` : null;
+        }));
+        const valid = pairs.filter(Boolean);
+        window.location.href = valid.length
+          ? `https://rarerares.com/cart/${valid.join(',')}${noteQs}`
+          : `https://rarerares.com/checkout${noteQs}`;
+      } catch {
+        window.location.href = `https://rarerares.com/checkout${noteQs}`;
+      } finally {
+        cartCheckoutBtn.disabled = false;
+        cartCheckoutBtn.innerHTML = origHtml;
+      }
+    });
+  }
 
   // Responsive hero campaign video (loads only desktop or mobile video per viewport)
   const desktopVideo = $('.hero-video--desktop'), mobileVideo = $('.hero-video--mobile');
