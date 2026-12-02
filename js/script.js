@@ -302,8 +302,8 @@
     }
     searchGrid.innerHTML = matches.map(p => {
       const href = p.h ? `/products/${p.h}` : '#best-sellers';
-      const img1 = p.i1 || `assets/p${p.i}a.svg`;
-      const img2 = p.i2 || `assets/p${p.i}b.svg`;
+      const img1 = p.i1 || `assets/placeholders/p${p.i}a.svg`;
+      const img2 = p.i2 || `assets/placeholders/p${p.i}b.svg`;
       return `
       <article class="card search-card">
         <div class="imgs">
@@ -386,8 +386,8 @@
   const buildProductCard = p => {
     const el = document.createElement('article');
     el.className = 'card';
-    const img1 = p.i1 || `assets/p${p.i}a.svg`;
-    const img2 = p.i2 || `assets/p${p.i}b.svg`;
+    const img1 = p.i1 || `assets/placeholders/p${p.i}a.svg`;
+    const img2 = p.i2 || `assets/placeholders/p${p.i}b.svg`;
     const href = p.h ? `/products/${p.h}` : '#best-sellers';
     el.innerHTML = `
       <div class="imgs">
