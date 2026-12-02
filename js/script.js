@@ -860,6 +860,9 @@
   };
   window.addEventListener('touchstart', resumeHeroOnInteraction, { once: true, passive: true });
   window.addEventListener('pointerdown', resumeHeroOnInteraction, { once: true, passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncHeroVideo();
+  });
   syncHeroVideo();
   if (heroMediaQuery.addEventListener) heroMediaQuery.addEventListener('change', syncHeroVideo);
 

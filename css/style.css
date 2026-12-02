@@ -1891,6 +1891,7 @@ h2 {
     position: relative;
     display: grid;
     min-height: clamp(500px, calc(100svh - var(--announcement-bar-height, 38px) - var(--header-height, 76px)), 780px);
+    background: var(--black);
     color: var(--white);
     isolation: isolate
 }
